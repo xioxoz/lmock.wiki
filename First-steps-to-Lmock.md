@@ -217,3 +217,21 @@ The expect clause comes in two forms:
 
 # Defining prototypes of invocations with clauses
 
+In all our previous examples, the invoked methods were expressed with specific argument values. This is somehow too restrictive.
+
+For that reason, Lmock defines the argument clauses (sometimes called with clauses), which allow to define more generic types of arguments:
+* `with(value)` specifies that value is expected as argument
+* `anyOf(type)` specifies that any object of type (or an inheriting class) is expected
+* `aNonNullOf(type)` is the same as `anyOf(type)`, except that the argument must not be null
+• `with(checker)` allows to defer the checking of arguments to specific mechanism, called `Checker`, described later in this wiki.
+
+It is very important to remember that **you cannot mix argument clauses with specific argument values**.
+
+For example, the expression
+```java
+expect(stringList).add(1, anyOf(String.class));
+```
+Is wrong... It must be specified as:
+```java
+expect(stringList).add(with(1), anyOf(String.class));
+```

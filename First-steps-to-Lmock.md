@@ -166,3 +166,54 @@ satisfied 1 times: interface java.util.List.get(Integer=0):returns(null)/[1..1] 
 ```
 
 You may notice that the exception comes with a summary of the checklist (“what happened up to now”). This is called the story track. You may read that story track at any moment by calling the static method `StoryTrack.get()`.
+
+# Clauses
+
+In the Lmock terminology, a **clause** represents any method contributing to the specification of an expectation (or a **stub**, as explained later in this tutorial).
+
+Up to now, you have discovered a certain number of such clauses:
+* `expect`: creates a new expectation on a given mock
+* `occurs`: specifies how an expectation must occur to let the pointer progress
+* `willReturn`: defines the value returned by the mocked invocation
+
+More formally, Lmock defines clauses to
+* Manage expectations
+* Define the prototypes of the expected methods
+* Specify how expectations must occur
+* Specify the results of invocations.
+
+Except for the second case, all the clauses return the expectation under construction and so can be included in cascaded invocations.
+
+In other words, you can indifferently write:
+
+```java
+expect(stringList).get(0);
+occurs(1);
+willReturn(null);
+```
+
+Or:
+
+```java
+expect(stringList).get(0);
+expect().occurs(1).willReturn(null);
+```
+
+Or even:
+
+```java
+expect(stringList).get(0);
+occurs(1).willReturn(null);
+```
+
+That's only a matter of taste...
+
+# Managing expectations with clauses
+
+The expect clause comes in two forms:
+* To create a new expectation for a given mock, use `expect(mock)` and append the invoked method,
+* To remind the expectation under construction, use expect(), like in
+`expect().occurs(1)`.
+
+# Defining prototypes of invocations with clauses
+

@@ -83,3 +83,71 @@ The first test `testWillPass()` runs a story complying with the scenario.
 The story is:
 * created and associated to the scenario, using the factory method `Story.create()`
 * surrounded by a start point: `story.begin()`, and an end point: `story.end()`.
+
+Naturally, stories may begin but never end, for example because an exception occurs or an assertion fails. In fact, the goal of the end method is to verify that when the story finishes, the scenario is actually completed (this is the equivalent of `assertIsSatisfied` in Jmock).
+
+The second test (`testWillFail`) fails, because the user does not call `stringList.get(0)`, while it was expected to occur exactly 1 time. As a result, a runtime exception is raised, providing information about the progress of Lmock regarding the scenario:
+
+```
+com.vmware.lmock.exception.UnsatisfiedOccurrenceError: expectation error:
+expectation 'interface java.util.List.get(Integer=0):returns(null)/[1..1]' was not fully satisfied what happened up to now:
+satisfied 0 times: interface java.util.List.get(Integer=0):returns(null)/[1..1]
+...
+```
+
+*Note:* you may feel a bit uncomfortable with the above syntax, requesting to explicitly create a scenario and assign a story... In fact, Lmock provides a much concise way to define your scenarios and stories, by creating masquerades. Patience, we'll soon explain how to create your masquerades.
+
+# Stories behind the scenes
+
+To properly design your tests you may think of scenarios as checklists of expectations and a story as a *pointer* progressing through this checklist. Whenever your test is invoking the method of a mock, Lmock checks if this *invocation satisfies the pointed expectation*. If not, an exception is raised, otherwise, a specific result is returned and the pointer progresses.
+
+Let's consider, for example, the scenario:
+|     | Invocation | Must happen... | Result |
+| --- | --- | --- | --- |
+|  1  | `stringList.get(0);` | Exactly 1 time | `null` |
+|  2  | `stringList.add("hello");` | Exactly 1 time | Not applicable (`void`) |
+|  3  | `stringList.get(0);`| Exactly 1 time | `"hello"` |
+
+The corresponding code is:
+```java
+Story story = Story.create(new Scenario() {
+    {
+        expect(stringList).get(0);
+        occurs(1);
+        willReturn(null);
+        expect(stringList).add("hello");
+        occurs(1);
+        expect(stringList).get(0);
+        willReturn("hello");
+        occurs(1);
+    }
+});
+```
+
+Let's run the following test:
+```java
+story.begin();
+if (stringList.get(0) == null) {
+    stringList.add("hello");
+    assertEquals("hello", stringList.get(0));
+}
+story.end();
+```
+
+On second line, the test satisfies the first expectation of the checklist. Since the invocation must happen exactly one time, the pointer is moved to the second expectation of the checklist.
+
+One third line, the test satisfies the second expectation of the checklist. Since the invocation must happen exactly one time, the pointer is moved to the third expectation of the checklist.
+
+On line 4, the test satisfies the third expectation of the checklist. Since the invocation must happen exactly one time, the pointer is moved to the end of the checklist. No additional invocation should happen now.
+
+Now, let's run the test:
+```java
+story.begin();
+if (stringList.get(0) == null) {
+    stringList.add("hello world");
+    assertEquals("hello", stringList.get(0));
+} else {
+    fail("was not expecting data in the list...");
+}
+story.end();
+```

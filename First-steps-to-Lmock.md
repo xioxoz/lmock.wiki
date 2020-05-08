@@ -151,3 +151,18 @@ if (stringList.get(0) == null) {
 }
 story.end();
 ```
+
+On line 2, the test satisfies the first expectation of the checklist. Since the invocation must happen exactly one time, the pointer is moved to the second expectation of the checklist.
+
+One line 3, the test performs an invocation that doesn't match the expectation currently pointed at (the argument should be `"hello"`, not `"hello world"`). Lmock considers that it cannot move the pointer, since the expected invocation must happen exactly one time.
+
+As a consequence, it throws an exception:
+
+```
+com.vmware.lmock.exception.UnsatisfiedOccurrenceError: expectation error: expectation 'interface java.util.List.add(String=hello):void/[1..1]' was not fully satisfied
+what happened up to now:
+satisfied 1 times: interface java.util.List.get(Integer=0):returns(null)/[1..1] satisfied 0 times: interface java.util.List.add(String=hello):void/[1..1]
+...
+```
+
+You may notice that the exception comes with a summary of the checklist (“what happened up to now”). This is called the story track. You may read that story track at any moment by calling the static method `StoryTrack.get()`.

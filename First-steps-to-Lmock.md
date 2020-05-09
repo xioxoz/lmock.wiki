@@ -235,3 +235,298 @@ Is wrong... It must be specified as:
 ```java
 expect(stringList).add(with(1), anyOf(String.class));
 ```
+
+# Defining the occurrences of an expectation
+
+The `occurs` clause defines how many times the expectation must happen in the scenario. The pointer will not be able to move through the checklist until the expressed condition is verified.
+
+This clause takes an `Occurrences` object as input, assuming that such an object is provided by one of the factory method described here-in (you may, in fact, statically import them).
+
+By default, Lmock supposes that an expectation can happen any number of times (including never). This is represented by `Occurrences.any()`.
+
+You may explicitly specify that an invocation is not expected to occur, using the clause `Occurrences.never()`. This is only a convenience syntactic features, since it's equivalent to not specifying an expectation for that invocation at all.
+
+Other types of occurrences define a boundary in the number of allowed invocations:
+* `Occurrences.exactly(N)`: must be called exactly N times
+* `Occurrences.atLeast(N)`: must be called at least N times
+* `Occurrences.atMost(N)`: must not be called more than N times
+* `Occurrences.between(N,M)`: must be called at least N times and not more than M times
+
+Note: because the exactly clause is the most frequent one in tests, Lmock defines `occurs(N)` as an equivalent to `occurs(exactly(N))`.
+
+# Defining your own occurrence checker
+
+Under specific circumstances, you may feel that the standard occurrence schemes do not fit your purpose. In this case, you may want to create your own controller and provide it to the occurs clause.
+
+To do so, you must create your own instance of `OccurrenceChecker`, implementing:
+* `hasReachedLimit`: no more invocation is allowed, the pointer cannot remain on the current
+expectation
+* `canEndNow`: there were enough invocations to satisfy the expectation, the pointer can (but is not required to) move to the next expectation
+
+# Defining the result of an invocation
+
+As already mentioned, you can define the value returned by the invocation of a mock using the `willReturn` clause. You may also throw an exception when such an invocation occurs, thanks to the `willThrow` clause.
+
+For example:
+```java
+expect(stringList).get(1);
+willThrow(new IndexOutOfBoundsException());
+```
+
+In fact those two classes are a shortcut to the more generic clause will:
+* `willReturn(value)` is equivalent to `will(returnValue(value))`
+* `willThrow(exception)` is equivalent to `will(throwException(exception))`
+
+The `returnValue` and `throwException` methods are provided by `com.vmware.lmock.impl.InvocationResult`.
+
+You may finally delegate the generation of such a result to a specific method. To do this you need to create an `InvocationResultProvider` and use `willDelegateTo`.
+
+Be very careful when doing this, in particular with the fact that:
+• You should not invoke any mock in such a procedure, otherwise Lmock behavior can be surprising
+• You must return a value or throw an exception compatible with the invocation that has been trapped
+
+# Stubs
+
+Mocks are an advantageous alternative to the traditional Java stubbing model. Basically, this model consists in defining fake implementations of classes or interfaces. The major drawback is that when you want to stub very few functions in the whole interface, you must implement all the expected methods of that interface.
+
+Lmock offers an alternative by **defining stubs only for the methods you actually need in your test**.
+
+For example, let's consider an interface providing a global context of internationalization:
+
+```java
+interface IntlContext {
+    String getLanguage();
+    String getCountry();
+    String getCurrency();
+    String getTimezone();
+    String getDateTimeFormat();
+    String getMetricSystem();
+    String getTemperatureUnit();
+}
+```
+
+Imagine that you want to test an object (class `TimeUtil`) that picks the current time and displays it with the proper format on the proper timezone via the method `displayTime`.
+
+```java
+class TimeUtil {
+    private final IntlContext context;
+
+    TimeUtil(IntlContext context) {
+        this.context = context;
+    }
+
+    void displayTime() {
+        System.out.println("using intl context: " + context.getTimezone() +
+                “ “ + context.getDateTimeFormat());
+        // Implement the actual method, using the context.
+    }
+}
+```
+
+We assume that `displayTime` only uses `getTimezone` and `getDateTimeFormat`.
+
+Of course we could envision to create expectations simulating the invocation of those two methods. But in some cases, this may be off-putting and difficult to maintain. This is where stubs are useful: instead of rewriting the expectation each time, you can create a *single* stub that will be called whenever the invocation occurs, no matter when it occurs:
+
+```java
+import com.vmware.lmock.impl.Stubs;
+...
+@Test
+void testDisplayTime() {
+    final IntlContext context = Mock.getObject(IntlContext.class);
+    Stubs stubs = new Stubs() {
+        {
+            stub(context).getDateTimeFormat();
+            willReturn("yy/mm/dd");
+            stub(context).getTimezone();
+            willReturn("UTC+1");
+        }
+    };
+
+    Story story = Story.create(new Scenario(), stubs);
+    story.begin();
+    TimeUtil tu = new TimeUtil(context);
+    tu.displayTime();
+    story.end();
+}
+```
+
+From line 6 to 13, you can see that stubs are created the same way than expectations are, except that the stub clause is used to define a new stub.
+On line 15, we create a new story... In the context of this example, we do not need a scenario (the first argument is an empty scenario, it could also be `null`) and add the stubs to the story.
+
+# Stories behind the scene: how stubs are managed
+
+The overall policy regarding the management of stubs and expectations is the following: assuming the invocation of a mock during a story, Lmock:
+* First searches for a stub that could be satisfied by this invocation
+* If no stub is found, check if the pointed expectation is satisfied by the invocation
+* Throw an exception if none of the above condition is satisfied
+
+You may observe, in particular when using argument clauses, that several stubs may satisfy the same invocation. In order to remove this ambiguity, Lmock always puts the priority to the most recently declared stub.
+
+Next is an illustration of this priority scheme:
+```java
+public class PriorityExample {
+    @Test
+    public void testStubAndExpectationPriority() {
+        @SuppressWarnings("unchecked")
+        final List<String> stringList = Mock.getObject(List.class);
+        Story story = Story.create(new Scenario() {
+            {
+                expect(stringList).indexOf(anyOf(String.class));
+                willReturn(0);
+                occurs(1);
+            }
+        }, new Stubs() {
+            {
+                stub(stringList).indexOf(aNonNullOf(String.class));
+                willReturn(1);
+                stub(stringList).indexOf("hello world");
+                willReturn(2);
+            }
+        });
+        story.begin();
+        assertEquals(2, stringList.indexOf("hello world"));
+        assertEquals(1, stringList.indexOf("hello again!"));
+        assertEquals(0, stringList.indexOf(null));
+        story.end();
+    }
+}
+```
+
+On lines 8, 9, 10, the scenario expects that there will be one invocation of `stringList.indexOf`, with any string as input. Because stubs prevail on expectations, such an invocation is checked if and only if no stub refers to `stringList.indexOf`.
+
+There are in fact two such stubs on line 13 and 15. Because the latest stub prevails on the previous ones, the final rule behavior will be:
+* If `stringList.indexOf` is invoked with the argument `"hello world"`, apply the stub declared on line 15
+* Else if the argument to `stringList.indexOf` is non null, apply the stub declared on line 13
+* Finally, use the expectation declared on line 8 (which means, if the argument is `null`)
+
+# Re-using scenarii and stubs
+
+Lmock defines several mechanisms that allow you to re-use the same scenario or stubs in different stories (thus saving the effort of re-writing things each time).
+
+The most obvious one is `Story.create`, since it takes one scenario and any number of stubs as arguments (so you can create several stories with the same scenario and the same combination of stubs).
+
+An alternative is to use the `append` clause when constructing your scenario or stubs.
+
+In the next example, the test includes a predefined set of expectations using this clause:
+```java
+import static com.vmware.lmock.checker.Occurrences.atLeast; import com.vmware.lmock.impl.Mock;
+import com.vmware.lmock.impl.Scenario;
+import com.vmware.lmock.impl.Story;
+...
+public class AppendExample {
+    @SuppressWarnings("unchecked")
+    private final List<String> list = Mock.getObject(List.class);
+    private final Scenario expectFirstElementReturnsNull = new Scenario() {
+        {
+            expect(list).get(0);
+            expect().willReturn(null).occurs(atLeast(1));
+        }
+    };
+    @Test
+    public void testWithAppend() {
+        Story story = Story.create(new Scenario() {
+            {
+                append(expectFirstElementReturnsNull);
+                expect(list).add("hello!");
+                occurs(1);
+            }
+        });
+        story.begin();
+        assertNull(list.get(0));
+        list.add("hello!");
+        story.end();
+    }
+}
+```
+
+# Default invocation handlers
+
+If we strictly follow the logic of mocking and stubbing, then **every method of a mock should be stubbed or expected**.
+
+In practice, this sometimes generates more annoyance than benefits, in particular when considering the three common methods `toString`, `equals` and `hashCode`... The solution brought by Lmock is to provide a default implementation for those three functions, based on the underlying mock objects:
+• `toString` represents the mock as `"Mock(class)$id"`, where class is the class of the faked interface and id is a unique identifier of the mock
+• `equals` and `hashCode` are based on the equality of mocks
+
+This said, some tests may need to implement their own versions of those functions. Lmock allows to overwrite the default handlers by explicitly defining a stub or an expectation for those methods, as illustrated here-after:
+```java
+public class DefaultInvocationHandlersExample {
+    @SuppressWarnings("unchecked")
+    final List<String> list1 = Mock.getObject(List.class);
+    @SuppressWarnings("unchecked")
+    final List<String> list2 = Mock.getObject(List.class);
+
+    @Test
+    public void testDefaultInvocationHandlerExample() {
+        // The default implementation of common methods:
+        assertFalse(list1.equals(list2));
+        assertEquals("Mock(List)$0", list1.toString());
+        assertEquals("Mock(List)$1", list2.toString());
+        // Overwrite those methods and replay the test:
+        Story story = Story.create(new Scenario(), new Stubs() {
+            {
+                stub(list1).equals(list2);
+                willReturn(true);
+                stub(list1).toString();
+                willReturn("list#1");
+                stub(list2).toString();
+                willReturn("list#2");
+            }
+        });
+        story.begin();
+        assertEquals(list1, list2);
+        assertEquals("list#1", list1.toString());
+        assertEquals("list#2", list2.toString());
+        story.end();
+    }
+}
+```
+
+# Checkers
+
+Under many circumstances, the default argument clauses provided by Lmock are not sufficient to write your expectations.
+
+For example, let's consider an entity representing users in a database:
+```java
+class User {
+    private final String firstName, lastName;
+
+    User(String firstName, String lastName) {
+        this.firstName = firstName;
+        this.lastName = lastName;
+    }
+
+    String lastName() {
+        return lastName;
+    }
+
+    String firstName() {
+        return firstName;
+    }
+}
+```
+
+And assume a DAO layer that persists users:
+```java
+interface UserDao {
+    void persist(User user);
+}
+```
+
+We would like to test a service layer able to create and persist users, based on DAO:
+```java
+class UserDaoService {
+    private final UserDao dao;
+
+    UserDaoService(UserDao dao) {
+        this.dao = dao;
+    }
+
+    void createUser(String firstName, String lastName) {
+        dao.persist(new User(firstName, lastName));
+    }
+}
+```
+
+One obvious test would be to call create user and verify that it actually persists a new user entity (with the same first and last name).
+
+To do so, we will create a mock for the DAO layer and specify an expectation on a specific user entity. The problem is to check that entity argument. We could override the equals method of the `User` entity, but that would mean an “intrusion” in the tested program, which is not acceptable (a test remains a test).

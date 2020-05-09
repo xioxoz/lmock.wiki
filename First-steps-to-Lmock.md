@@ -643,7 +643,7 @@ public class MasqueradeExample {
         @SuppressWarnings("unchecked")
         final List<String> list = Mock.getObject(List.class);
 
-        begin(); 14.
+        begin();
             // The user may verify that the list is empty and add strings.
             willReturn(true).when(list).isEmpty();
         willInvoke(atLeast(1)).of(list).add(aNonNullOf(String.class));

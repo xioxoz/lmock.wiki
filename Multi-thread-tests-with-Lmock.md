@@ -141,7 +141,7 @@ And use a stub saying that foo equals `anotherFoo`.
 
 The fact of constructing a specific pool of expectations and stubs for a each actor is a default behavior of the masquerades. You may also wish to share either a scenario or a set of stubs, or both, between several actors. This is achieved by saying `shareStubsWith` and `shareScenarioWith`.
 For example, let's consider the following combination:
-* A first actor, actor1, is sharing its scenario with two other actors (actor2 and actor3)
+* A first actor, actor1`, is sharing its scenario with two other actors (`actor2` and `actor3`)
 * The first actor is using its own set of stubs
 * The two other actors share their stubs
 
@@ -154,4 +154,65 @@ As illustrated in the next figure:
 
 ```
 // TOTO; insert the picture here
+```
+
+In terms of code, this can be achieved as follows:
+
+```java
+import com.vmware.lmock.masquerade.Role;
+import static com.vmware.lmock.masquerade.Schemer.*;
+import com.vmware.lmock.mt.Actor;
+import static com.vmware.lmock.mt.Actor.*;
+import org.junit.Test;
+public class SimpleMTExampleWithMasquerade {
+    @Test
+    public void testWithMultipleThread() {
+        // TODO DEFINE ACTUAL THREADS HERE
+        Thread thread1 = new Thread();
+        Thread thread2 = new Thread();
+        Thread thread3 = new Thread();
+
+        Actor actor1 = anActorForThread(thread1);
+        Actor actor2 = anActorForThread(thread2);
+        Actor actor3 = anActorForThread(thread3);
+
+        Role role1 = new Role(actor1);
+        Role role2 = new Role(actor2, actor3);
+	  role2.shareScenarioWith(role1);
+
+        begin(role1, role2);
+        // TODO: write the directives, using roleX.will...
+        // AND RUN THE TEST.
+        end();
+    }
+}
+```
+
+## The default role
+
+Lmock implicitly manages a role for the testing thread, called the default role. This means that you do not have to declare such a role and rely on the “traditional” directives to define a test  including this role (i.e. `willInvoke`... clauses).
+
+However, you may need to access the default role if you want to share its scenario or stubs with other roles. This is possible, thanks to `Role.defaultRole()`, as illustrated below:
+```java
+import static com.vmware.lmock.masquerade.Schemer.*;
+…
+@Test
+public void aTest() {
+    final Thread thread1 = new Thread(new Runnable() {
+        public void run() {
+            joe.ping(jack);
+        }
+    });
+
+    Role role1 = aRoleForThread(thread1);
+    begin(role1);
+    role1.shareScenarioWith(defaultRole());
+    // Now that the two roles share the same scenario, using role1.willInvoke
+    // or simply willInvoke is the same.
+    willInvoke(2).of(joe).ping(jack);
+    thread1.start();
+    thread1.join(JOIN_TIMESOUT_AFTER);
+    joe.ping(jack);
+    end();
+}
 ```

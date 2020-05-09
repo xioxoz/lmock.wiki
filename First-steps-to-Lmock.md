@@ -530,3 +530,309 @@ class UserDaoService {
 One obvious test would be to call create user and verify that it actually persists a new user entity (with the same first and last name).
 
 To do so, we will create a mock for the DAO layer and specify an expectation on a specific user entity. The problem is to check that entity argument. We could override the equals method of the `User` entity, but that would mean an “intrusion” in the tested program, which is not acceptable (a test remains a test).
+
+The solution is to create a checker for the `User` entity, validating the expected first name and last name:
+
+```java
+import com.vmware.lmock.checker.Checker;
+...
+class UserChecker implements Checker<User> {
+    private final String firstName, lastName;
+
+    UserChecker(String firstName, String lastName) {
+        this.firstName = firstName;
+        this.lastName = lastName;
+    }
+
+    @Override
+    public boolean valueIsCompatibleWith(User value) {
+        return firstName.equals(value.firstName())
+                && lastName.equals(value.lastName());
+    }
+
+    @Override
+    public Class<?> getRelatedClass() {
+        return User.class;
+    }
+}
+```
+
+Thanks to this checker, validating the invocations to the persist method becomes quite easy: simply use an argument clause, with a user checker as argument:
+```java
+@Test
+public void testUserChecker() {
+    final UserDao dao = Mock.getObject(UserDao.class);
+    Story story = Story.create(new Scenario() {
+        {
+            expect(dao).persist(with(new UserChecker("john", "doe")));
+            occurs(1);
+        }
+    });
+
+    story.begin();
+    UserDaoService instance = new UserDaoService(dao);
+    instance.createUser("john", "doe");
+    story.end();
+}
+```
+
+*Note: before writing a new checker, you are encouraged to see if one of the default checkers provided by the package `com.vmware.checker` could fit you requirements.*
+
+# Get rid of the ceremonials, create masquerades
+
+The goal of **masquerades** is to provide a more straightforward method to write scenarios, stubs and stories, by mixing all the concepts in your code.
+
+Up to now, we have seen that this required to follow a certain paradigm: create the scenario, create the stubs, create the story, begin the story, end the story. A masquerade hides all the implementation details by offering a much simpler syntax.
+
+A masquerade is driven by a *schemer* in charge of automatically managing a story and inject stubs and expectations on the basis of your directives.
+
+In other words, rather than writing:
+```java
+Scenario scenario = new Scenario() {
+    {
+        // Your expectations.
+    }
+};
+// Your expectations.
+Stubs stubs = new Stubs() {
+    {
+        // Your stubs.
+    }
+};
+story = Story.create(scenario, stubs);
+Story story.begin();
+// Your test
+story.end();
+```
+
+You simply have to import the schemer and write:
+```java
+begin();
+// Your expectations, your stubs, your test
+end();
+```
+
+You can mix new expectations and stubs with your actual test, or still use a clear section for each part, as you wish...
+
+The directives follow a pretty simple syntax that you may think of as “the test will...” (for example, the test will invoke this method this number of times). More synthetically, the syntax of directives complies with the following graph:
+
+```
+// TODO
+```
+
+This means that you have three possible combinations to create directives:
+* Create an expectation for `mock.method(arguments...)` conforming to occurrences:
+  * `willInvoke(occurrences).of(mock).method(arguments...)`
+* Create a stub applying result when `mock.method(arguments...)` is invoked:
+  * `willReturn|Throw(result).when(mock).method(arguments...)`
+* Create an expectation for which the invocation result is specified:
+  * `willInvoke(occurrences).willReturn|
+     Throw(result).when(mock).method(arguments...)`
+
+The following example gives an illustration of masquerades:
+```java
+package com.vmware.lmock.example.tutorial;
+
+import static com.vmware.lmock.checker.Occurrences.atLeast;
+import static com.vmware.lmock.masquerade.Schemer.*;
+import com.vmware.lmock.impl.Mock;
+...
+public class MasqueradeExample {
+    @Test
+    public void testAList() {
+        @SuppressWarnings("unchecked")
+        final List<String> list = Mock.getObject(List.class);
+
+        begin(); 14.
+            // The user may verify that the list is empty and add strings.
+            willReturn(true).when(list).isEmpty();
+        willInvoke(atLeast(1)).of(list).add(aNonNullOf(String.class));
+
+        // Run this portion of test...
+        if (list.isEmpty()) {
+            list.add("string 1");
+            list.add("string 2");
+        }
+
+        // Now the user will read back the values.
+        willInvoke(1).willReturn("string 1").when(list).get(0);
+        willInvoke(1).willReturn("string 2").when(list).get(1);
+
+        assertEquals("string 1", list.get(0));
+        assertEquals("string 2", list.get(1));
+
+        end();
+    }
+}
+```
+
+Finally, you can mix masquerades with “traditional” scenarios and stubs, using the append clause, hence re-use predefined patterns in your tests.
+
+# Tips
+
+## Class specialization
+
+Lmock implements a pretty complete process regarding the validation of the classes of arguments passed to an invocation. In particular, the argument clauses allow to specialize the class of arguments to subclasses of the initially expected type.
+
+For example, let's consider a list of objects. You can use the argument clauses to impose that add(Object item) explicitly expects strings rather than general objects:
+```java
+import com.vmware.lmock.impl.Mock;
+import com.vmware.lmock.impl.Scenario;
+import com.vmware.lmock.impl.Story;
+import static com.vmware.lmock.checker.Occurrences.*;
+
+public class ClassSpecializationExample { @SuppressWarnings("unchecked")
+    private final List<Object> list = Mock.getObject(List.class);
+    @Test
+    public void testAddWithStringsOnly() {
+        Story story = Story.create(new Scenario() {
+            {
+                expect(list).add(aNonNullOf(String.class));
+                occurs(atLeast(1));
+            }
+        });
+        story.begin(); list.add("hello world");
+        list.add(5);
+        story.end();
+    }
+}
+```
+
+The invocation on line 19 will pass, since the argument is a string, but the invocation on line 20 causes an exception, since the argument is an integer:
+```
+com.vmware.lmock.exception.UnexpectedInvocationError: expectation error: unexpected invocation of 'Mock(List)$0.add(5)'
+what happened up to now:
+satisfied 1 times: interface java.util.List.add(String!=null):void/[1..]
+```
+
+## Array arguments
+
+The strategy of Lmock regarding arrays is the following:
+* When an array is an argument of an expectation or a stub, keep the reference to that array
+* Whenever the corresponding method is invoked, check each element of the argument with the current contents of the reference
+
+This means that you can adopt different strategies concerning the way you expect such arguments.
+
+The first strategy is to define the expected values as a constant array. Any array that has exactly the same contents than your reference is considered as equal, even if it's not the same object.
+
+The second strategy is to create your own array as reference, so that it can be modified during your tests. Once again, an argument will be considered as equal to your array as long as its contents are the same.
+
+To illustrate those cases, let's take the following example: a reservoir (represented by the `Reservoir` interface) is filled by a `Supplier` (the class under test):
+```java
+interface Reservoir {
+    void fill(String[] data);
+}
+
+class Supplier {
+    private final Reservoir reservoir;
+
+    Supplier(Reservoir reservoir) {
+        this.reservoir = reservoir;
+    }
+
+    void supply(String... data) {
+        reservoir.fill(data);
+    }
+}
+
+final Reservoir reservoir = Mock.getObject(Reservoir.class);
+```
+
+In the first test, we define the arguments to the expected method supply as a constant array of strings:
+```java
+@Test
+public void testArrayWithConstantReference() {
+    Story story = Story.create(new Scenario() {
+        {
+            expect(reservoir).fill(new String[] { "water", "mud" });
+        }
+    });
+```
+
+The test (which passes) consists in requesting the supplier to provide the same data:
+```java
+story.begin();
+new Supplier(reservoir).supply("water", "mud");
+story.end();
+```
+
+The second test uses an external reference for the expected array argument:
+```java
+@Test
+public void testArrayWithVariableReference() {
+    final String[] reference = new String[] { "water", "mud" };
+    Story story = Story.create(new Scenario() {
+        {
+            expect(reservoir).fill(reference);
+        }
+    });
+```
+
+Once again, if we invoke the supplier with the same data as the contents of reference, the test will pass:
+```java
+story.begin();
+new Supplier(reservoir).supply("water", "mud");
+```
+
+But we may also change the contents of the reference on the fly, thus changing the expectation:
+```java
+reference[1] = "oil";
+new Supplier(reservoir).supply("water", "oil");
+story.end();
+```
+
+## Using stubs or expectations in directives
+
+Yes you can say, for example:
+```java
+@SuppressWarnings("unchecked")
+final List<String> list1 = Mock.getObject(List.class);
+
+@SuppressWarnings("unchecked")
+final List<String> list2 = Mock.getObject(List.class);
+
+@Test
+public void testWithReference() {
+    begin();
+    willReturn("hello").when(list1).get(0);
+    willInvoke(1).of(list2).add(list1.get(0));
+    list2.add(list1.get(0)); end();
+}
+```
+
+On line 9, the test defines a stub for the method `list1.get(0)`. The simulation result is used as argument to the specification of an expectation (on line 10).
+
+You can do that... with a slight constraint: **never invoke the mock for which you create a directive in the arguments of the invoked method**.
+
+In other words, the following is forbidden:
+```java
+begin();
+willReturn("hello").when(list1).get(0);
+willInvoke(1).of(list1).add(list1.get(0));
+end();
+```
+
+# Common mistakes
+
+## Mix of `with`, `anyOf` or `aNonNullOf`
+
+Be careful, those three clauses are independent! In other words:
+* `with(anyOf(...))` is wrong
+* `with(aNonNullOf(...))` is wrong too
+Lmock does not raises any error in that case.
+
+## Use invocation checkers as arguments to methods
+
+Lmock naively considers that an invocation checker passed as argument to an invocation must be taken as is. For example:
+
+```java
+....when(list).contains(StringChecker.valuesContain("$")));
+```
+
+Means that you expect to check that `list` contains an element of type `StringChecker`.
+
+If you want to express “an argument that matches the checker” don't forget to use an argument clause:
+
+```java
+....when(list).contains(with(StringChecker.valuesContain("$")));
+```

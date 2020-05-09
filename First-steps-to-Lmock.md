@@ -208,14 +208,14 @@ occurs(1).willReturn(null);
 
 That's only a matter of taste...
 
-# Managing expectations with clauses
+## Managing expectations with clauses
 
 The expect clause comes in two forms:
 * To create a new expectation for a given mock, use `expect(mock)` and append the invoked method,
 * To remind the expectation under construction, use expect(), like in
 `expect().occurs(1)`.
 
-# Defining prototypes of invocations with clauses
+## Defining prototypes of invocations with clauses
 
 In all our previous examples, the invoked methods were expressed with specific argument values. This is somehow too restrictive.
 
@@ -236,7 +236,7 @@ Is wrong... It must be specified as:
 expect(stringList).add(with(1), anyOf(String.class));
 ```
 
-# Defining the occurrences of an expectation
+## Defining the occurrences of an expectation
 
 The `occurs` clause defines how many times the expectation must happen in the scenario. The pointer will not be able to move through the checklist until the expressed condition is verified.
 
@@ -254,7 +254,7 @@ Other types of occurrences define a boundary in the number of allowed invocation
 
 Note: because the exactly clause is the most frequent one in tests, Lmock defines `occurs(N)` as an equivalent to `occurs(exactly(N))`.
 
-# Defining your own occurrence checker
+## Defining your own occurrence checker
 
 Under specific circumstances, you may feel that the standard occurrence schemes do not fit your purpose. In this case, you may want to create your own controller and provide it to the occurs clause.
 
@@ -263,7 +263,7 @@ To do so, you must create your own instance of `OccurrenceChecker`, implementing
 expectation
 * `canEndNow`: there were enough invocations to satisfy the expectation, the pointer can (but is not required to) move to the next expectation
 
-# Defining the result of an invocation
+## Defining the result of an invocation
 
 As already mentioned, you can define the value returned by the invocation of a mock using the `willReturn` clause. You may also throw an exception when such an invocation occurs, thanks to the `willThrow` clause.
 
@@ -353,7 +353,7 @@ void testDisplayTime() {
 From line 6 to 13, you can see that stubs are created the same way than expectations are, except that the stub clause is used to define a new stub.
 On line 15, we create a new story... In the context of this example, we do not need a scenario (the first argument is an empty scenario, it could also be `null`) and add the stubs to the story.
 
-# Stories behind the scene: how stubs are managed
+## Stories behind the scene: how stubs are managed
 
 The overall policy regarding the management of stubs and expectations is the following: assuming the invocation of a mock during a story, Lmock:
 * First searches for a stub that could be satisfied by this invocation
@@ -399,7 +399,7 @@ There are in fact two such stubs on line 13 and 15. Because the latest stub prev
 * Else if the argument to `stringList.indexOf` is non null, apply the stub declared on line 13
 * Finally, use the expectation declared on line 8 (which means, if the argument is `null`)
 
-# Re-using scenarii and stubs
+## Re-using scenarii and stubs
 
 Lmock defines several mechanisms that allow you to re-use the same scenario or stubs in different stories (thus saving the effort of re-writing things each time).
 
@@ -439,7 +439,7 @@ public class AppendExample {
 }
 ```
 
-# Default invocation handlers
+## Default invocation handlers
 
 If we strictly follow the logic of mocking and stubbing, then **every method of a mock should be stubbed or expected**.
 

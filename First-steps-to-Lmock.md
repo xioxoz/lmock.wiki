@@ -616,9 +616,7 @@ You can mix new expectations and stubs with your actual test, or still use a cle
 
 The directives follow a pretty simple syntax that you may think of as “the test will...” (for example, the test will invoke this method this number of times). More synthetically, the syntax of directives complies with the following graph:
 
-```
-// TODO
-```
+![](https://github.com/xioxoz/lmock/raw/master/doc/lmock-invocation-scheme.png)
 
 This means that you have three possible combinations to create directives:
 * Create an expectation for `mock.method(arguments...)` conforming to occurrences:

@@ -66,3 +66,92 @@ When the scenarios, stubs and actors are properly created, the testing thread ca
 The following example gives an illustration of a typical sequence to create a test implying multiple threads. More specifically, this test defines:
 * One scenario (`scenario12`), to which two actors (`actor1` and `actor2`) contribute
 * One set of stubs (`stubs23`), referenced by two actors (`actor2` and `actor3`)
+
+```
+// TODO: insert image
+```
+
+```java
+import com.vmware.lmock.impl.Scenario;
+import com.vmware.lmock.mt.Actor;
+import static com.vmware.lmock.mt.Actor.*;
+import com.vmware.lmock.impl.Story;
+import com.vmware.lmock.impl.Stubs;
+import org.junit.Test;
+public class SimpleMTExample {
+    @Test
+    public void testWithMultipleThread() {
+        // TODO DEFINE ACTUAL THREADS HERE
+        Thread thread1 = new Thread();
+        Thread thread2 = new Thread();
+        Thread thread3 = new Thread();
+
+        Scenario scenario12 = new Scenario() {
+            {
+                // TODO FILL IN THE SCENARIO HERE
+            }
+        };
+        Stubs stubs23 = new Stubs() {
+            {
+                // TODO FILL IN THE STUBS HERE
+            }
+        };
+        Actor actor1 = anActorForThread(thread1).following(scenario12);
+        Actor actor2 = anActorForThread(thread2).
+		following(scenario12).using(stubs23);
+        Actor actor3 = anActorForThread(thread3).using(stubs23);
+        Story story = Story.create(actor1, actor2, actor3);
+        story.begin();
+        // TODO IMPLEMENT THE TEST
+        story.end();
+    }
+}
+```
+
+## Checking test results and errors
+To understand how Lmock manages multiple threads, you must first understand the basic issue raised by this type of test.
+Assume a test including:
+* The testing thread
+* A thread under test, that fails for whatever reason
+When the thread under test fails, this failure is reported by an exception or an error. The issue is that at this level, the thrown error is never trapped by the testing thread and so is not properly reported.
+Lmock solves that issue by “guarding” the errors reported by any thread under test and forwarding that error when the test completes (i.e. upon invocation of the `end()` method). Moreover, the thread may contribute to a scenario shared with other threads. In that case, the other threads will also be interrupted whenever they invoke a mock.
+
+Next is an illustration of the guarding mechanism:
+
+```
+// TODO: insert illustration
+```
+
+In this example, all the threads first perform valid invocations to mock objects. When Thread 1 makes a wrong invocation (i.e. not complying with the scenario) it immediately gets an error from Lmock. Thread 2 will then get a similar error when making the next invocation to a mock. Thread 3 doesn't share its scenario with Thread 1, thus doesn't see any error at all. Finally, the error caused by Thread 1 is reported to the user when the testing thread invokes `end()`.
+
+## Masquerades and roles
+
+The mutli-thread support of Lmock extends to masquerades. For mono-threaded tests, the developer of the test is requested to specify “what is going to happen” (e.g. `willInvoke(1).of(...)...`). When dealing with multiple threads, the user is also given the opportunity to say “for who it is going to happen” (i.e. `john.willInvoke(1).of(...)...`). This new feature introduces the concept of role.
+A role is basically associated to one or several actors (thus making the link with the threads under test), referring to a common scenario and set of stubs built by the role upon new directives.
+For example, assume that actor1 and actor2 are associated to the same role commonRole. Then, by saying:
+```java
+	commonRole.willInvoke(1).of(foo).bar();
+	commonRole.willReturn(true).when(foo).equals(anotherFoo);
+	commonRole.willInvoke(2).of(anotherFoo).bar();
+```
+The result is that `actor1` and `actor2` share a common scenario;
+* Invocation of `foo.bar()` must occur once
+* Invocation of `anotherFoo.bar()` must occur twice
+And use a stub saying that foo equals `anotherFoo`.
+
+The fact of constructing a specific pool of expectations and stubs for a each actor is a default behavior of the masquerades. You may also wish to share either a scenario or a set of stubs, or both, between several actors. This is achieved by saying `shareStubsWith` and `shareScenarioWith`.
+For example, let's consider the following combination:
+* A first actor, actor1, is sharing its scenario with two other actors (actor2 and actor3)
+* The first actor is using its own set of stubs
+* The two other actors share their stubs
+
+This can be implemented by:
+* Specifying one role (`role1`) for `actor1`
+* Specifying one role (`role2`) for `actor2` and `actor3`
+* Let `role1` and `role2` share their scenario
+
+As illustrated in the next figure:
+
+```
+// TOTO; insert the picture here
+```

@@ -67,9 +67,7 @@ The following example gives an illustration of a typical sequence to create a te
 * One scenario (`scenario12`), to which two actors (`actor1` and `actor2`) contribute
 * One set of stubs (`stubs23`), referenced by two actors (`actor2` and `actor3`)
 
-```
-// TODO: insert image
-```
+![](https://github.com/xioxoz/lmock/raw/master/doc/mt-illustration1.png)
 
 ```java
 import com.vmware.lmock.impl.Scenario;
@@ -118,9 +116,7 @@ Lmock solves that issue by “guarding” the errors reported by any thread unde
 
 Next is an illustration of the guarding mechanism:
 
-```
-// TODO: insert illustration
-```
+![](https://github.com/xioxoz/lmock/raw/master/doc/mt-illustration2.png)
 
 In this example, all the threads first perform valid invocations to mock objects. When Thread 1 makes a wrong invocation (i.e. not complying with the scenario) it immediately gets an error from Lmock. Thread 2 will then get a similar error when making the next invocation to a mock. Thread 3 doesn't share its scenario with Thread 1, thus doesn't see any error at all. Finally, the error caused by Thread 1 is reported to the user when the testing thread invokes `end()`.
 
@@ -152,9 +148,7 @@ This can be implemented by:
 
 As illustrated in the next figure:
 
-```
-// TOTO; insert the picture here
-```
+![](https://github.com/xioxoz/lmock/raw/master/doc/mt-illustration3.png)
 
 In terms of code, this can be achieved as follows:
 
